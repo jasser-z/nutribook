@@ -1,0 +1,144 @@
+@page "/recipes"
+@rendermode InteractiveServer
+@inject IRecipeService RecipeService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Recipes – NutriBook</PageTitle>
+
+<div class="page-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="page-title">Recipes</h1>
+        <p class="text-muted">Browse and manage your recipe collection</p>
+    </div>
+    <a href="/recipes/new" class="btn btn-success">
+        <i class="bi bi-plus-lg"></i> New Recipe
+    </a>
+</div>
+
+<div class="row mb-3">
+    <div class="col-md-4">
+        <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="text"
+                   value="@_searchText"
+                   @oninput="async (e) => { _searchText = e.Value?.ToString() ?? string.Empty; await LoadAll(); }"
+                   class="form-control"
+                   placeholder="Search recipes..." />
+        </div>
+    </div>
+    <div class="col-md-3">
+        <select class="form-select" value="@_selectedCategory"
+                @onchange="async (e) => { _selectedCategory = e.Value?.ToString() ?? string.Empty; await LoadAll(); }">
+            <option value="">All Categories</option>
+            <option value="Breakfast">Breakfast</option>
+            <option value="Lunch">Lunch</option>
+            <option value="Dinner">Dinner</option>
+            <option value="Dessert">Dessert</option>
+            <option value="Snack">Snack</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select class="form-select" value="@_selectedCuisine"
+                @onchange="async (e) => { _selectedCuisine = e.Value?.ToString() ?? string.Empty; await LoadAll(); }">
+            <option value="">All Cuisines</option>
+            <option value="Tunisian">Tunisian</option>
+            <option value="French">French</option>
+            <option value="Italian">Italian</option>
+            <option value="Mediterranean">Mediterranean</option>
+            <option value="American">American</option>
+            <option value="Asian">Asian</option>
+            <option value="Other">Other</option>
+        </select>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <p><em><i class="bi bi-hourglass-split"></i> Loading...</em></p>
+}
+else
+{
+    <RecipeTable Recipes="_recipes" OnDeleteClicked="DeleteRecipe" />
+}
+
+@if (_showDeleteModal)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-danger">
+                        <i class="bi bi-exclamation-triangle-fill"></i> Confirm Delete
+                    </h5>
+                </div>
+                <div class="modal-body">
+                    <p>Delete <strong>@_deleteTargetName</strong>? This cannot be undone.</p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary btn-sm" @onclick="() => _showDeleteModal = false">Cancel</button>
+                    <button class="btn btn-danger btn-sm" @onclick="ConfirmDeleteRecipe">
+                        <i class="bi bi-trash"></i> Delete
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Recipe> _recipes = new();
+    private bool _isLoading = true;
+    private string _searchText = "";
+    private string _selectedCategory = "";
+    private string _selectedCuisine = "";
+    private bool _showDeleteModal = false;
+    private int _deleteTargetId = 0;
+    private string _deleteTargetName = "";
+
+        protected override async Task OnInitializedAsync()
+    {
+        await LoadAll();
+        _isLoading = false;
+    }
+
+    private async Task LoadAll()
+    {
+                RecipeCategory? cat = _selectedCategory switch
+        {
+            "Breakfast"   => RecipeCategory.Breakfast,
+            "Lunch"       => RecipeCategory.Lunch,
+            "Dinner"      => RecipeCategory.Dinner,
+            "Dessert"     => RecipeCategory.Dessert,
+            "Snack"       => RecipeCategory.Snack,
+            _             => (RecipeCategory?)null
+        };
+
+        CuisineType? cui = _selectedCuisine switch
+        {
+            "Tunisian"      => CuisineType.Tunisian,
+            "French"        => CuisineType.French,
+            "Italian"       => CuisineType.Italian,
+            "Mediterranean" => CuisineType.Mediterranean,
+            "American"      => CuisineType.American,
+            "Asian"         => CuisineType.Asian,
+            "Other"         => CuisineType.Other,
+            _               => (CuisineType?)null
+        };
+
+        _recipes = await RecipeService.GetAllAsync(_searchText, cat, cui);
+    }
+
+        private void DeleteRecipe(int id)
+    {
+        _deleteTargetId = id;
+        _deleteTargetName = _recipes.FirstOrDefault(r => r.Id == id)?.Name ?? "";
+        _showDeleteModal = true;
+    }
+
+    private async Task ConfirmDeleteRecipe()
+    {
+        await RecipeService.DeleteRecipeAsync(_deleteTargetId);
+        _showDeleteModal = false;
+        await LoadAll();
+    }
+}

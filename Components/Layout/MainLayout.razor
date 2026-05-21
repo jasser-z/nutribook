@@ -1,0 +1,43 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <nav class="sidebar">
+        <div class="sidebar-brand">
+            <span class="brand-icon">🥗</span>
+            <span class="brand-text">NutriBook</span>
+        </div>
+        <ul class="nav-list">
+            <li>
+                <NavLink href="" Match="NavLinkMatch.All" class="nav-item">
+                    <i class="bi bi-bar-chart-fill"></i>
+                    <span>Dashboard</span>
+                </NavLink>
+            </li>
+            <li>
+                <NavLink href="recipes" class="nav-item">
+                    <i class="bi bi-book-fill"></i>
+                    <span>Recipes</span>
+                </NavLink>
+            </li>
+            <li>
+                <NavLink href="ingredients" class="nav-item">
+                    <i class="bi bi-basket-fill"></i>
+                    <span>Ingredients</span>
+                </NavLink>
+            </li>
+            <li>
+                <NavLink href="mealplans" class="nav-item">
+                    <i class="bi bi-calendar-check-fill"></i>
+                    <span>Meal Planner</span>
+                </NavLink>
+            </li>
+        </ul>
+        <div class="sidebar-footer">
+            Nutrition & Recipe Book
+        </div>
+    </nav>
+
+    <main class="main-content">
+        @Body
+    </main>
+</div>

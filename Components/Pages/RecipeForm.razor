@@ -1,0 +1,237 @@
+@page "/recipes/new"
+@page "/recipes/{Id:int}/edit"
+@rendermode InteractiveServer
+@inject IRecipeService RecipeService
+@inject IIngredientService IngredientService
+@inject NavigationManager NavigationManager
+
+<PageTitle>@(Id == null ? "New Recipe" : "Edit Recipe") – NutriBook</PageTitle>
+
+<a href="/recipes" class="btn btn-outline-secondary btn-sm mb-3">
+    <i class="bi bi-arrow-left"></i> Back to Recipes
+</a>
+
+<h3>@(Id.HasValue ? "Edit Recipe" : "Add New Recipe")</h3>
+
+@if (_currentRecipe == null)
+{
+    <p><em><i class="bi bi-hourglass-split"></i> Loading form...</em></p>
+}
+else
+{
+    <EditForm Model="_currentRecipe" OnValidSubmit="HandleValidSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" />
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card shadow-sm mb-3">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">Recipe Details</h5>
+                    </div>
+                    <div class="card-body">
+
+                        <div class="mb-3">
+                            <label class="form-label">Recipe Name *</label>
+                            <InputText class="form-control" @bind-Value="_currentRecipe.Name"
+                                       placeholder="e.g. Tunisian Chakchouka" />
+                            <ValidationMessage For="() => _currentRecipe.Name" class="text-danger small" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <InputTextArea class="form-control" rows="3"
+                                           @bind-Value="_currentRecipe.Description"
+                                           placeholder="Optional description..." />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Servings *</label>
+                            <InputNumber class="form-control" @bind-Value="_currentRecipe.Servings" />
+                            <ValidationMessage For="() => _currentRecipe.Servings" class="text-danger small" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Category *</label>
+                            <InputSelect class="form-select" @bind-Value="_currentRecipe.Category">
+                                <option value="Breakfast">Breakfast</option>
+                                <option value="Lunch">Lunch</option>
+                                <option value="Dinner">Dinner</option>
+                                <option value="Dessert">Dessert</option>
+                                <option value="Snack">Snack</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Cuisine Type *</label>
+                            <InputSelect class="form-select" @bind-Value="_currentRecipe.CuisineType">
+                                <option value="Tunisian">Tunisian</option>
+                                <option value="French">French</option>
+                                <option value="Italian">Italian</option>
+                                <option value="Mediterranean">Mediterranean</option>
+                                <option value="American">American</option>
+                                <option value="Asian">Asian</option>
+                                <option value="Other">Other</option>
+                            </InputSelect>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card shadow-sm mb-3">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Ingredients</h5>
+                        <button type="button" class="btn btn-sm btn-outline-success"
+                                @onclick="AddIngredientRow">
+                            <i class="bi bi-plus-lg"></i> Add
+                        </button>
+                    </div>
+                    <div class="card-body">
+
+                        @if (!_recipeIngredients.Any())
+                        {
+                            <p class="text-muted text-center">
+                                <i class="bi bi-basket fs-4 d-block mb-2"></i>
+                                No ingredients added yet.
+                            </p>
+                        }
+
+                        @for (int i = 0; i < _recipeIngredients.Count; i++)
+                        {
+                            var ri = _recipeIngredients[i];
+                            int capturedIndex = i;
+                            <div class="row mb-2 align-items-center">
+                                <div class="col-7">
+                                    <InputSelect class="form-select form-select-sm" @bind-Value="ri.IngredientId">
+                                        <option value="0">— Select ingredient —</option>
+                                        @foreach (var ing in _allIngredients)
+                                        {
+                                            <option value="@ing.Id">@ing.Name (@ing.Unit)</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+                                <div class="col-3">
+                                    <InputNumber class="form-control form-control-sm"
+                                                 @bind-Value="ri.Quantity"
+                                                 placeholder="Qty" />
+                                </div>
+                                <div class="col-2">
+                                    <button type="button" class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => RemoveIngredientRow(capturedIndex)">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+
+                        @if (_recipeIngredients.Any(r => r.IngredientId > 0))
+                        {
+                            <div class="alert alert-warning mt-2 py-2">
+                                <i class="bi bi-fire"></i>
+                                <strong>Estimated: @Math.Round(ComputeTotal(), 0) kcal total</strong>
+                                @if (_currentRecipe.Servings > 0)
+                                {
+                                    <span class="ms-2 text-muted">
+                                        (@Math.Round(ComputeTotal() / _currentRecipe.Servings, 0) kcal/serving)
+                                    </span>
+                                }
+                            </div>
+                        }
+
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (_errorMsg != null)
+        {
+            <div class="alert alert-danger">@_errorMsg</div>
+        }
+
+        <div class="d-flex gap-2">
+            <a href="/recipes" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-success">
+                <i class="bi bi-floppy-fill"></i> Save Recipe
+            </button>
+        </div>
+
+    </EditForm>
+}
+
+@code {
+                [Parameter]
+    public int? Id { get; set; }
+
+    private Recipe? _currentRecipe;
+    private List<RecipeIngredient> _recipeIngredients = new();
+    private List<Ingredient> _allIngredients = new();
+    private string? _errorMsg;
+
+        protected override async Task OnInitializedAsync()
+    {
+                _allIngredients = await IngredientService.GetAllAsync();
+
+                if (Id.HasValue)
+        {
+                        _currentRecipe = await RecipeService.GetByIdAsync(Id.Value);
+            if (_currentRecipe != null)
+            {
+                _recipeIngredients = _currentRecipe.RecipeIngredients.Select(ri => new RecipeIngredient
+                {
+                    Id = ri.Id,
+                    RecipeId = ri.RecipeId,
+                    IngredientId = ri.IngredientId,
+                    Quantity = ri.Quantity
+                }).ToList();
+            }
+        }
+
+                if (_currentRecipe == null)
+        {
+            _currentRecipe = new Recipe();
+        }
+    }
+
+    private void AddIngredientRow() =>
+        _recipeIngredients.Add(new RecipeIngredient());
+
+    private void RemoveIngredientRow(int idx) =>
+        _recipeIngredients.RemoveAt(idx);
+
+    private double ComputeTotal() =>
+        _recipeIngredients
+            .Where(r => r.IngredientId > 0)
+            .Sum(r =>
+            {
+                var ing = _allIngredients.FirstOrDefault(i => i.Id == r.IngredientId);
+                return ing != null ? r.Quantity * ing.CaloriesPerUnit : 0;
+            });
+
+        private async Task HandleValidSubmit()
+    {
+        _errorMsg = null;
+
+        var validRows = _recipeIngredients
+            .Where(r => r.IngredientId > 0 && r.Quantity > 0)
+            .ToList();
+
+        if (!validRows.Any())
+        {
+            _errorMsg = "Please add at least one ingredient with a valid quantity.";
+            return;
+        }
+
+        if (Id.HasValue)
+        {
+                        await RecipeService.UpdateRecipeAsync(_currentRecipe!, validRows);
+        }
+        else
+        {
+                        await RecipeService.AddRecipeAsync(_currentRecipe!, validRows);
+        }
+
+                NavigationManager.NavigateTo("/recipes");
+    }
+}

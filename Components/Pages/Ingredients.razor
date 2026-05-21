@@ -1,0 +1,259 @@
+@page "/ingredients"
+@rendermode InteractiveServer
+@inject IIngredientService IngredientService
+
+<PageTitle>Ingredients – NutriBook</PageTitle>
+
+<div class="page-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="page-title">Ingredients</h1>
+        <p class="text-muted">Manage your ingredient database</p>
+    </div>
+    <button class="btn btn-success" @onclick="OpenAddModal">
+        <i class="bi bi-plus-lg"></i> Add Ingredient
+    </button>
+</div>
+
+<div class="row mb-3">
+    <div class="col-md-5">
+        <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="text"
+                   @bind="_searchText"
+                   @bind:event="oninput"
+                   class="form-control"
+                   placeholder="Search ingredients..." />
+        </div>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <p><em><i class="bi bi-hourglass-split"></i> Loading...</em></p>
+}
+else
+{
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <table class="table table-striped table-hover mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Unit</th>
+                        <th>Calories / Unit</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!FilteredIngredients.Any())
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">
+                                <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+                                No ingredients found.
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var ing in FilteredIngredients)
+                        {
+                            <tr>
+                                <td>@ing.Id</td>
+                                <td><strong>@ing.Name</strong></td>
+                                <td><span class="badge bg-secondary">@ing.Unit</span></td>
+                                <td><span class="badge bg-warning text-dark">@ing.CaloriesPerUnit kcal</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary me-1"
+                                            @onclick="() => OpenEditModal(ing)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => ConfirmDelete(ing)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (_showModal)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        @(_editingId == 0 ? "Add Ingredient" : "Edit Ingredient")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+
+                <EditForm Model="_formModel" OnValidSubmit="SaveIngredient">
+                    <DataAnnotationsValidator />
+
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Name *</label>
+                            <InputText class="form-control" @bind-Value="_formModel.Name"
+                                       placeholder="e.g. Olive Oil" />
+                            <ValidationMessage For="() => _formModel.Name" class="text-danger small" />
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Unit *</label>
+                                <InputText class="form-control" @bind-Value="_formModel.Unit"
+                                           placeholder="g, ml, piece..." />
+                                <ValidationMessage For="() => _formModel.Unit" class="text-danger small" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Calories per Unit *</label>
+                                <InputNumber class="form-control" @bind-Value="_formModel.CaloriesPerUnit" />
+                                <ValidationMessage For="() => _formModel.CaloriesPerUnit" class="text-danger small" />
+                            </div>
+                        </div>
+                        @if (_errorMsg != null)
+                        {
+                            <div class="alert alert-danger">@_errorMsg</div>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                        <button type="submit" class="btn btn-success">
+                            <i class="bi bi-floppy-fill"></i> Save
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_deleteTarget != null)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-danger">
+                        <i class="bi bi-exclamation-triangle-fill"></i> Confirm Delete
+                    </h5>
+                </div>
+                <div class="modal-body">
+                    <p>Delete <strong>@_deleteTarget.Name</strong>? This cannot be undone.</p>
+                    @if (_errorMsg != null)
+                    {
+                        <div class="alert alert-danger small">@_errorMsg</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary btn-sm" @onclick="() => _deleteTarget = null">Cancel</button>
+                    <button class="btn btn-danger btn-sm" @onclick="DeleteIngredient">
+                        <i class="bi bi-trash"></i> Delete
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+        private List<Ingredient> _ingredients = new();
+    private bool _isLoading = true;
+    private bool _showModal = false;
+    private int _editingId = 0;
+    private Ingredient _formModel = new();
+    private Ingredient? _deleteTarget;
+    private string? _errorMsg;
+
+        private string _searchText = "";
+
+        private IEnumerable<Ingredient> FilteredIngredients
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_searchText))
+                return _ingredients;
+            return _ingredients.Where(i => i.Name.ToLower().Contains(_searchText.ToLower()));
+        }
+    }
+
+        protected override async Task OnInitializedAsync()
+    {
+        await LoadAll();
+        _isLoading = false;
+    }
+
+    private async Task LoadAll()
+    {
+        _ingredients = await IngredientService.GetAllAsync();
+    }
+
+    private void OpenAddModal()
+    {
+        _formModel = new Ingredient();
+        _editingId = 0;
+        _errorMsg = null;
+        _showModal = true;
+    }
+
+    private void OpenEditModal(Ingredient ing)
+    {
+                _formModel = new Ingredient
+        {
+            Id = ing.Id,
+            Name = ing.Name,
+            Unit = ing.Unit,
+            CaloriesPerUnit = ing.CaloriesPerUnit
+        };
+        _editingId = ing.Id;
+        _errorMsg = null;
+        _showModal = true;
+    }
+
+        private async Task SaveIngredient()
+    {
+        _errorMsg = null;
+        if (_editingId == 0)
+            await IngredientService.AddIngredientAsync(_formModel);
+        else
+            await IngredientService.UpdateIngredientAsync(_formModel);
+
+        _showModal = false;
+        await LoadAll();
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _errorMsg = null;
+    }
+
+    private void ConfirmDelete(Ingredient ing)
+    {
+        _deleteTarget = ing;
+        _errorMsg = null;
+    }
+
+        private async Task DeleteIngredient()
+    {
+        if (_deleteTarget == null) return;
+
+        var inUse = await IngredientService.IsUsedInRecipesAsync(_deleteTarget.Id);
+        if (inUse)
+        {
+            _errorMsg = "Cannot delete: this ingredient is used in one or more recipes.";
+            return;
+        }
+
+        await IngredientService.DeleteIngredientAsync(_deleteTarget.Id);
+        _deleteTarget = null;
+        await LoadAll();
+    }
+}

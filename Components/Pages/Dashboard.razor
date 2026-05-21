@@ -1,0 +1,173 @@
+@page "/"
+@rendermode InteractiveServer
+@inject IRecipeService RecipeService
+@inject IIngredientService IngredientService
+
+<PageTitle>Dashboard – NutriBook</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="text-muted">Your nutritional analytics overview</p>
+    </div>
+</div>
+
+@if (_isLoading)
+{
+    <p><em><i class="bi bi-hourglass-split"></i> Loading data...</em></p>
+}
+else
+{
+    <div class="row mb-4">
+        <div class="col-md-3 mb-3">
+            <KpiCard Title="Total Recipes"
+                     Value="@_totalRecipes.ToString()"
+                     BackgroundColorClass="bg-success"
+                     IconClass="bi-book-fill" />
+        </div>
+        <div class="col-md-3 mb-3">
+            <KpiCard Title="Total Ingredients"
+                     Value="@_totalIngredients.ToString()"
+                     BackgroundColorClass="bg-primary"
+                     IconClass="bi-basket-fill" />
+        </div>
+        <div class="col-md-3 mb-3">
+            <KpiCard Title="Avg kcal / Recipe"
+                     Value="@_avgCaloriesLabel"
+                     BackgroundColorClass="bg-warning"
+                     IconClass="bi-fire" />
+        </div>
+        <div class="col-md-3 mb-3">
+            <KpiCard Title="Highest Calorie"
+                     Value="@_maxCaloriesRecipe"
+                     BackgroundColorClass="bg-danger"
+                     IconClass="bi-trophy-fill" />
+        </div>
+    </div>
+
+    <div class="row mb-4">
+
+        <div class="col-md-8 mb-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">
+                        <i class="bi bi-bar-chart-fill text-success"></i>
+                        Average kcal/Serving by Category
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <RadzenChart>
+                        <RadzenColumnSeries Data="@_categoryStats"
+                                            CategoryProperty="CategoryName"
+                                            ValueProperty="AverageCalories"
+                                            Title="Avg kcal/Serving"
+                                            Fill="#198754" />
+                        <RadzenValueAxis Formatter="@(value => value + " kcal")" />
+                        <RadzenLegend Visible="false" />
+                    </RadzenChart>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">
+                        <i class="bi bi-pie-chart-fill text-primary"></i>
+                        Recipes by Cuisine
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <RadzenChart>
+                        <RadzenDonutSeries Data="@_cuisineStats"
+                                           CategoryProperty="CuisineName"
+                                           ValueProperty="Count">
+                            <TitleTemplate>
+                                <div class="rz-donut-content">
+                                    <div>Total</div>
+                                    <div>@_totalRecipes</div>
+                                </div>
+                            </TitleTemplate>
+                        </RadzenDonutSeries>
+                    </RadzenChart>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">
+                        <i class="bi bi-table text-secondary"></i>
+                        Category Breakdown
+                    </h5>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-striped table-hover mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Category</th>
+                                <th>Number of Recipes</th>
+                                <th>Avg kcal / Serving</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var stat in _categoryStats)
+                            {
+                                <tr>
+                                    <td><strong>@stat.CategoryName</strong></td>
+                                    <td>@stat.RecipeCount</td>
+                                    <td>
+                                        <span class="badge bg-warning text-dark">
+                                            @stat.AverageCalories kcal
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+        private bool _isLoading = true;
+    private int _totalRecipes;
+    private int _totalIngredients;
+    private double _avgCalories;
+    private string _avgCaloriesLabel = "0 kcal";
+    private string _maxCaloriesRecipe = "—";
+
+        private List<CategoryStat> _categoryStats = new();
+    private List<CuisineStat> _cuisineStats = new();
+
+        protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+        _isLoading = false;
+    }
+
+    private async Task LoadDashboardData()
+    {
+                var recipes = await RecipeService.GetAllAsync();
+
+        _totalRecipes = recipes.Count;
+        _totalIngredients = (await IngredientService.GetAllAsync()).Count;
+
+        if (recipes.Any())
+        {
+                        _avgCalories = Math.Round(recipes.Average(r => r.TotalCalories), 0);
+            _avgCaloriesLabel = _avgCalories.ToString("F0") + " kcal";
+            _maxCaloriesRecipe = recipes.OrderByDescending(r => r.TotalCalories)
+                                         .First().Name;
+        }
+
+                _categoryStats = await RecipeService.GetAverageCaloriesByCategoryAsync();
+        _cuisineStats  = await RecipeService.GetRecipeCountByCuisineAsync();
+    }
+}

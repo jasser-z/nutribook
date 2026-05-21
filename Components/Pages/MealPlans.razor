@@ -1,0 +1,244 @@
+@page "/mealplans"
+@rendermode InteractiveServer
+@inject IMealPlanService MealPlanService
+@inject IRecipeService RecipeService
+
+<PageTitle>Meal Planner – NutriBook</PageTitle>
+
+<div class="page-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="page-title">
+            Meal Planner
+            <span class="badge bg-warning text-dark fs-6 ms-2">✨ Bonus Feature</span>
+        </h1>
+        <p class="text-muted">Plan your daily meals and track total calorie intake</p>
+    </div>
+    <button class="btn btn-success" @onclick="OpenAddModal">
+        <i class="bi bi-plus-lg"></i> New Plan
+    </button>
+</div>
+
+@if (_isLoading)
+{
+    <p><em><i class="bi bi-hourglass-split"></i> Loading...</em></p>
+}
+else if (!_plans.Any())
+{
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-calendar-x fs-1 d-block mb-3"></i>
+        <h5>No meal plans yet.</h5>
+        <p>Create your first daily meal plan!</p>
+    </div>
+}
+else
+{
+    <div class="row">
+        @foreach (var plan in _plans)
+        {
+        
+            var totalCal = plan.Entries.Sum(e =>
+                e.Recipe!.RecipeIngredients.Sum(ri => ri.Quantity * ri.Ingredient!.CaloriesPerUnit));
+            var goalCal = 2000.0;
+            var pct = Math.Min(totalCal / goalCal * 100, 100);
+
+            <div class="col-md-6 col-lg-4 mb-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="mb-0 fw-bold">@plan.Name</h6>
+                            <small class="text-muted">
+                                <i class="bi bi-calendar3"></i>
+                                @plan.PlanDate.ToString("dddd, MMM d yyyy")
+                            </small>
+                        </div>
+                        <button class="btn btn-sm btn-outline-danger"
+                                @onclick="() => DeletePlan(plan.Id)">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span>
+                                    <i class="bi bi-fire text-danger"></i>
+                                    <strong>@Math.Round(totalCal, 0) kcal</strong>
+                                </span>
+                                <span class="text-muted">Goal: @goalCal kcal</span>
+                            </div>
+                            <div class="progress" style="height: 10px;">
+                                <div class="progress-bar @(totalCal > goalCal ? "bg-danger" : totalCal > goalCal * 0.8 ? "bg-warning" : "bg-success")"
+                                     style="width: @Math.Round(pct, 0)%"></div>
+                            </div>
+                        </div>
+
+                        @foreach (var entry in plan.Entries)
+                        {
+                            var entryCal = entry.Recipe!.RecipeIngredients
+                                .Sum(ri => ri.Quantity * ri.Ingredient!.CaloriesPerUnit);
+                            <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-success">@entry.Recipe.Category</span>
+                                    <span class="small">@entry.Recipe.Name</span>
+                                </div>
+                                <span class="badge bg-warning text-dark small">
+                                    @Math.Round(entryCal, 0) kcal
+                                </span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (_showModal)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create Meal Plan</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Plan Name *</label>
+                        <input type="text" class="form-control"
+                               @bind="_newPlanName"
+                               placeholder="e.g. Monday Healthy Day" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Date *</label>
+                        <input type="date" class="form-control"
+                               @bind="_newPlanDate" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Select Recipes</label>
+                        <div class="border rounded p-2" style="max-height: 280px; overflow-y: auto;">
+                            @foreach (var r in _allRecipes)
+                            {
+                                var isSelected = _selectedRecipeIds.Contains(r.Id);
+                                var recipeCal = r.RecipeIngredients.Sum(ri => ri.Quantity * ri.Ingredient!.CaloriesPerUnit);
+                                <div class="d-flex align-items-center justify-content-between p-2 rounded mb-1 @(isSelected ? "bg-success bg-opacity-10 border border-success" : "")"
+                                     style="cursor: pointer;"
+                                     @onclick="() => ToggleRecipe(r.Id)">
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (isSelected)
+                                        {
+                                            <i class="bi bi-check-circle-fill text-success"></i>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-circle text-muted"></i>
+                                        }
+                                        <span class="badge bg-success">@r.Category</span>
+                                        <span>@r.Name</span>
+                                    </div>
+                                    <span class="badge bg-warning text-dark">
+                                        @Math.Round(recipeCal, 0) kcal
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    @if (_selectedRecipeIds.Any())
+                    {
+                        var selectedTotal = _allRecipes
+                            .Where(r => _selectedRecipeIds.Contains(r.Id))
+                            .Sum(r => r.RecipeIngredients.Sum(ri => ri.Quantity * ri.Ingredient!.CaloriesPerUnit));
+                        <div class="alert alert-warning">
+                            <i class="bi bi-fire"></i>
+                            <strong>Total selected: @Math.Round(selectedTotal, 0) kcal</strong>
+                        </div>
+                    }
+
+                    @if (_errorMsg != null)
+                    {
+                        <div class="alert alert-danger">@_errorMsg</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button class="btn btn-success" @onclick="SavePlan">
+                        <i class="bi bi-floppy-fill"></i> Save Plan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<MealPlan> _plans = new();
+    private List<Recipe> _allRecipes = new();
+    private bool _isLoading = true;
+    private bool _showModal = false;
+    private string _newPlanName = "";
+    private DateTime _newPlanDate = DateTime.Today;
+    private List<int> _selectedRecipeIds = new();
+    private string? _errorMsg;
+
+        protected override async Task OnInitializedAsync()
+    {
+        await LoadAll();
+        _isLoading = false;
+    }
+
+    private async Task LoadAll()
+    {
+        _plans = await MealPlanService.GetAllAsync();
+        _allRecipes = await RecipeService.GetAllAsync();
+    }
+
+    private void OpenAddModal()
+    {
+        _newPlanName = "";
+        _newPlanDate = DateTime.Today;
+        _selectedRecipeIds = new();
+        _errorMsg = null;
+        _showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        _showModal = false;
+        _errorMsg = null;
+    }
+
+    private void ToggleRecipe(int id)
+    {
+        if (_selectedRecipeIds.Contains(id))
+            _selectedRecipeIds.Remove(id);
+        else
+            _selectedRecipeIds.Add(id);
+    }
+
+        private async Task SavePlan()
+    {
+        _errorMsg = null;
+        if (string.IsNullOrWhiteSpace(_newPlanName))
+        {
+            _errorMsg = "Plan name is required.";
+            return;
+        }
+        if (!_selectedRecipeIds.Any())
+        {
+            _errorMsg = "Please select at least one recipe.";
+            return;
+        }
+
+        var plan = new MealPlan { Name = _newPlanName, PlanDate = _newPlanDate };
+        await MealPlanService.AddMealPlanAsync(plan, _selectedRecipeIds.ToList());
+
+        _showModal = false;
+        await LoadAll();
+    }
+
+        private async Task DeletePlan(int id)
+    {
+        await MealPlanService.DeleteMealPlanAsync(id);
+        await LoadAll();
+    }
+}
